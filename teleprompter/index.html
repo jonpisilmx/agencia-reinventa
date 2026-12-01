@@ -39,22 +39,28 @@ Esta caja tiene una altura fija de 800 píxeles, por lo que no crecerá sin impo
 
 Ajusta el tamaño de la letra y la velocidad de desplazamiento desde los controles de abajo.
 
-Cuando presiones "Iniciar grabación y texto", se activará la cámara en el recuadro Picture-in-Picture en formato 9:16 vertical, comenzará la grabación de video y el texto empezará a desplazarse suavemente.
+Cuando presiones "Iniciar grabación y texto" o el botón REC bajo tu cámara, se activará la grabación en formato 9:16 vertical y el texto comenzará a desplazarse.
 
-También puedes usar el botón flotante de Play/Pausa del scroll en cualquier momento mientras lees tu guion.</div>
+Usa el controlador flotante del lado derecho para pausar o reanudar el scroll con tu pulgar.</div>
         </div>
       </section>
 
-      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical -->
+      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical + botón REC inferior -->
       <aside id="pipContainer" class="pip-container" aria-label="Vista previa de cámara 9:16">
         <div class="pip-header">
           <span>9:16 Vertical</span>
           <button id="toggleMirrorBtn" type="button" class="mini-btn" title="Espejo">⇄</button>
         </div>
         <video id="cameraPreview" autoplay playsinline muted class="mirrored"></video>
+        <div class="pip-footer">
+          <button id="pipRecBtn" type="button" class="pip-rec-btn" title="Iniciar o detener grabación">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="pipRecLabel">REC</span>
+          </button>
+        </div>
       </aside>
 
-      <!-- Controlador flotante de Play / Pause para el scroll -->
+      <!-- Controlador flotante de Play / Pause del scroll en el borde derecho centrado -->
       <div id="floatingScrollDock" class="floating-scroll-dock" aria-label="Control flotante de desplazamiento">
         <button id="floatingPlayPauseBtn" type="button" class="floating-play-btn" title="Iniciar o pausar desplazamiento del texto">
           ▶ Scroll

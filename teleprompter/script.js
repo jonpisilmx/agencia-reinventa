@@ -3,6 +3,8 @@ const prompterText = document.getElementById("prompterText");
 const cameraPreview = document.getElementById("cameraPreview");
 const pipContainer = document.getElementById("pipContainer");
 const toggleMirrorBtn = document.getElementById("toggleMirrorBtn");
+const pipRecBtn = document.getElementById("pipRecBtn");
+const pipRecLabel = document.getElementById("pipRecLabel");
 const formatBadge = document.getElementById("formatBadge");
 const videoTitleInput = document.getElementById("videoTitleInput");
 
@@ -39,6 +41,7 @@ const downloadLink = document.getElementById("downloadLink");
 let rawCameraStream = null;
 let verticalCaptureStream = null;
 let recordedChunks = [];
+let isRecordingActive = false;
 
 // Canvas oculto para forzar salida estrictamente vertical 9:16 (720x1280)
 const TARGET_WIDTH = 720;
@@ -92,6 +95,28 @@ speedRange.addEventListener("input", applyPrompterStyles);
 toggleMirrorBtn.addEventListener("click", () => {
   cameraPreview.classList.toggle("mirrored");
 });
+
+function syncRecordingUi(recording) {
+  isRecordingActive = recording;
+  pipRecBtn.classList.toggle("recording", recording);
+  pipRecLabel.textContent = recording ? "STOP" : "REC";
+
+  if (recording) {
+    recIndicator.textContent = "● GRABANDO 9:16";
+    recIndicator.classList.add("recording");
+    startBothBtn.disabled = true;
+    stopRecordBtn.disabled = false;
+    videoTitleInput.disabled = true;
+    prompterText.setAttribute("contenteditable", "false");
+  } else {
+    recIndicator.textContent = "● LISTO";
+    recIndicator.classList.remove("recording");
+    startBothBtn.disabled = false;
+    stopRecordBtn.disabled = true;
+    videoTitleInput.disabled = false;
+    prompterText.setAttribute("contenteditable", "true");
+  }
+}
 
 function updateScrollButtonLabels() {
   pauseScrollBtn.textContent = isScrolling ? "⏸ Pausar texto" : "▶ Desplazar texto";
@@ -378,7 +403,6 @@ function buildOutputFilename(extension) {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
     return `teleprompter-9x16-${stamp}.${extension}`;
   }
-  // Limpiar caracteres no válidos para nombres de archivo manteniendo acentos y espacios/guiones legibles
   const safeTitle = rawTitle
     .replace(/[\\/:*?"<>|]+/g, "")
     .replace(/\s+/g, " ")
@@ -387,6 +411,8 @@ function buildOutputFilename(extension) {
 }
 
 async function initCameraAndRecord() {
+  if (isRecordingActive) return;
+
   try {
     if (!rawCameraStream) {
       rawCameraStream = await navigator.mediaDevices.getUserMedia({
@@ -432,18 +458,30 @@ async function initCameraAndRecord() {
     mediaRecorder.onstop = () => handleRecordingStopped(mediaRecorder);
 
     mediaRecorder.start(250);
-    recIndicator.textContent = "● GRABANDO 9:16";
-    recIndicator.classList.add("recording");
-
-    startBothBtn.disabled = true;
-    stopRecordBtn.disabled = false;
-    videoTitleInput.disabled = true;
-    prompterText.setAttribute("contenteditable", "false");
+    syncRecordingUi(true);
 
     startScrolling();
   } catch (err) {
     console.error(err);
     alert("No se pudo acceder a la cámara o al micrófono. Revisa los permisos del navegador y asegúrate de usar HTTPS.");
+  }
+}
+
+function stopCameraRecording() {
+  const recorder = window.__activeTeleprompterRecorder;
+  if (recorder && recorder.state !== "inactive") {
+    recorder.stop();
+  } else {
+    syncRecordingUi(false);
+    stopScrolling();
+  }
+}
+
+function toggleRecording() {
+  if (isRecordingActive) {
+    stopCameraRecording();
+  } else {
+    initCameraAndRecord();
   }
 }
 
@@ -466,13 +504,7 @@ function handleRecordingStopped(recorderInstance) {
     verticalCaptureStream = null;
   }
 
-  recIndicator.textContent = "● LISTO";
-  recIndicator.classList.remove("recording");
-
-  startBothBtn.disabled = false;
-  stopRecordBtn.disabled = true;
-  videoTitleInput.disabled = false;
-  prompterText.setAttribute("contenteditable", "true");
+  syncRecordingUi(false);
 
   if (!recordedChunks.length) return;
 
@@ -497,13 +529,8 @@ function handleRecordingStopped(recorderInstance) {
 }
 
 startBothBtn.addEventListener("click", initCameraAndRecord);
-
-stopRecordBtn.addEventListener("click", () => {
-  const recorder = window.__activeTeleprompterRecorder;
-  if (recorder && recorder.state !== "inactive") {
-    recorder.stop();
-  }
-});
+stopRecordBtn.addEventListener("click", stopCameraRecording);
+pipRecBtn.addEventListener("click", toggleRecording);
 
 // Arrastre del recuadro Picture-in-Picture
 let isDragging = false;
@@ -539,3 +566,4 @@ pipContainer.addEventListener("pointerup", () => {
 // Inicializar valores de controles al cargar
 applyPrompterStyles();
 updateScrollButtonLabels();
+syncRecordingUi(false);

@@ -182,7 +182,7 @@ body {
 .pip-container {
   position: fixed;
   right: 20px;
-  bottom: 130px;
+  bottom: 24px;
   width: 154px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
@@ -231,21 +231,80 @@ body {
   transform: scaleX(-1);
 }
 
-/* Controlador flotante de Play / Pause del scroll */
-.floating-scroll-dock {
-  position: fixed;
-  left: 20px;
-  bottom: 24px;
-  z-index: 25;
+/* Botón REC debajo de la miniatura PiP */
+.pip-footer {
+  padding: 7px 8px;
+  background: rgba(13, 16, 22, 0.95);
+  border-top: 1px solid var(--panel-border);
+  display: flex;
+}
+
+.pip-rec-btn {
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.pip-rec-btn:hover {
+  background: var(--danger-hover);
+}
+
+.pip-rec-btn.recording {
+  background: #991b1b;
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.45);
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #fff;
+  display: inline-block;
+}
+
+.pip-rec-btn.recording .rec-dot {
+  border-radius: 2px;
+  animation: pulseRec 1s infinite alternate;
+}
+
+@keyframes pulseRec {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* Controlador flotante de Play / Pause del scroll en el borde derecho centrado */
+.floating-scroll-dock {
+  position: fixed;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   background: rgba(24, 27, 34, 0.92);
   backdrop-filter: blur(8px);
   border: 1px solid var(--panel-border);
   border-radius: 999px;
-  padding: 6px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  padding: 8px 6px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
 }
 
 .floating-play-btn {
@@ -253,13 +312,14 @@ body {
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  padding: 9px 15px;
+  padding: 10px 12px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px;
   transition: background 0.15s ease, transform 0.1s ease;
 }
 
@@ -480,15 +540,16 @@ input[type="range"] {
   .pip-container {
     width: 112px;
     right: 12px;
-    bottom: 90px;
-  }
-
-  .floating-scroll-dock {
-    left: 12px;
     bottom: 16px;
   }
 
+  .floating-scroll-dock {
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
   .prompter-viewport {
-    padding: 180px 18px 480px;
+    padding: 180px 56px 480px 18px;
   }
 }
