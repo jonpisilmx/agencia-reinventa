@@ -22,29 +22,53 @@
         <div id="prompterViewport" class="prompter-viewport">
           <div id="prompterText" class="prompter-text" contenteditable="true" spellcheck="true">Escribe o pega aquí tu guion para leer mientras grabas.
 
-Ajusta el tamaño de la letra y la velocidad de desplazamiento desde los controles de abajo o en la barra superior.
+Ajusta el tamaño de la letra y la velocidad de desplazamiento desde los controles de abajo.
 
-Cuando presiones "Iniciar todo", se activará la cámara en el recuadro Picture-in-Picture, comenzará la grabación de video y el texto empezará a desplazarse suavemente.
+Cuando presiones "Iniciar grabación y texto", se activará la cámara en el recuadro Picture-in-Picture en formato 9:16, comenzará la grabación de video y el texto empezará a desplazarse suavemente.
 
-Al detener la grabación, el archivo de video se descargará automáticamente para que puedas guardarlo en la galería o carrete de tu dispositivo.</div>
+También puedes probar el desplazamiento o reanudar/pausar en cualquier momento mientras lees tu guion.</div>
         </div>
       </section>
 
-      <!-- Recuadro flotante Picture-in-Picture de cámara -->
-      <aside id="pipContainer" class="pip-container" aria-label="Vista previa de cámara">
+      <!-- Recuadro flotante Picture-in-Picture 9:16 -->
+      <aside id="pipContainer" class="pip-container" aria-label="Vista previa de cámara 9:16">
         <div class="pip-header">
-          <span>Cámara</span>
+          <span>Cámara 9:16</span>
           <button id="toggleMirrorBtn" type="button" class="mini-btn" title="Espejo">⇄</button>
         </div>
         <video id="cameraPreview" autoplay playsinline muted class="mirrored"></video>
       </aside>
     </main>
 
+    <!-- Visor de detección de audio: canales L y R -->
+    <section class="audio-meter-panel" aria-label="Medidor de audio estéreo">
+      <div class="audio-header">
+        <span>Audio (Canales L / R)</span>
+        <span id="audioStatus" class="audio-status">Sin señal</span>
+      </div>
+      <div class="channels-grid">
+        <div class="channel-row">
+          <span class="channel-label">L</span>
+          <div class="meter-track">
+            <div id="meterLeft" class="meter-fill"></div>
+          </div>
+          <span id="dbLeft" class="db-value">-∞ dB</span>
+        </div>
+        <div class="channel-row">
+          <span class="channel-label">R</span>
+          <div class="meter-track">
+            <div id="meterRight" class="meter-fill"></div>
+          </div>
+          <span id="dbRight" class="db-value">-∞ dB</span>
+        </div>
+      </div>
+    </section>
+
     <!-- Controles principales -->
     <section class="controls">
       <div class="control-row primary-actions">
         <button id="startBothBtn" type="button" class="btn btn-primary">▶ Iniciar grabación y texto</button>
-        <button id="pauseScrollBtn" type="button" class="btn btn-secondary" disabled>⏸ Pausar texto</button>
+        <button id="pauseScrollBtn" type="button" class="btn btn-secondary">▶ Desplazar texto</button>
         <button id="resetScrollBtn" type="button" class="btn btn-secondary">↺ Reiniciar texto</button>
         <button id="stopRecordBtn" type="button" class="btn btn-danger" disabled>⏹ Detener y guardar</button>
       </div>
@@ -52,12 +76,17 @@ Al detener la grabación, el archivo de video se descargará automáticamente pa
       <div class="control-row sliders">
         <label class="slider-control">
           <span>Tamaño de letra: <strong id="fontSizeValue">34px</strong></span>
-          <input id="fontSizeRange" type="range" min="18" max="72" value="34" />
+          <input id="fontSizeRange" type="range" min="18" max="84" value="34" />
         </label>
 
         <label class="slider-control">
           <span>Velocidad: <strong id="speedValue">3</strong></span>
           <input id="speedRange" type="range" min="0" max="15" step="0.5" value="3" />
+        </label>
+
+        <label class="slider-control">
+          <span>Interlineado: <strong id="lineHeightValue">1.5</strong></span>
+          <input id="lineHeightRange" type="range" min="1.1" max="2.4" step="0.1" value="1.5" />
         </label>
 
         <label class="slider-control">

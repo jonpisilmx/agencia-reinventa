@@ -11,11 +11,19 @@ const stopRecordBtn = document.getElementById("stopRecordBtn");
 
 const fontSizeRange = document.getElementById("fontSizeRange");
 const speedRange = document.getElementById("speedRange");
+const lineHeightRange = document.getElementById("lineHeightRange");
 const opacityRange = document.getElementById("opacityRange");
 
 const fontSizeValue = document.getElementById("fontSizeValue");
 const speedValue = document.getElementById("speedValue");
+const lineHeightValue = document.getElementById("lineHeightValue");
 const opacityValue = document.getElementById("opacityValue");
+
+const meterLeft = document.getElementById("meterLeft");
+const meterRight = document.getElementById("meterRight");
+const dbLeft = document.getElementById("dbLeft");
+const dbRight = document.getElementById("dbRight");
+const audioStatus = document.getElementById("audioStatus");
 
 const recIndicator = document.getElementById("recIndicator");
 const resultSection = document.getElementById("resultSection");
@@ -25,90 +33,228 @@ const downloadLink = document.getElementById("downloadLink");
 let mediaStream = null;
 let mediaRecorder = null;
 let recordedChunks = [];
+
+// Estado real de scroll (acumulador decimal para evitar redondeo sub-pixel)
 let isScrolling = false;
-let isPaused = false;
-let rafId = null;
-let lastFrameTime = 0;
+let scrollAccumulator = 0;
+let scrollRafId = null;
+let lastScrollTime = 0;
 
-// Ajustes visuales en tiempo real
-fontSizeRange.addEventListener("input", () => {
-  const size = fontSizeRange.value;
-  prompterText.style.fontSize = `${size}px`;
-  fontSizeValue.textContent = `${size}px`;
-});
+// Web Audio API para canales L y R
+let audioContext = null;
+let audioSource = null;
+let splitter = null;
+let analyserLeft = null;
+let analyserRight = null;
+let dataLeft = null;
+let dataRight = null;
+let meterRafId = null;
 
-speedRange.addEventListener("input", () => {
-  speedValue.textContent = speedRange.value;
-});
+function applyPrompterStyles() {
+  const fontSize = parseFloat(fontSizeRange.value);
+  const lineHeight = parseFloat(lineHeightRange.value);
+  const alpha = parseFloat(opacityRange.value) / 100;
 
-opacityRange.addEventListener("input", () => {
-  const alpha = Number(opacityRange.value) / 100;
+  prompterText.style.fontSize = `${fontSize}px`;
+  prompterText.style.lineHeight = `${lineHeight}`;
+  document.documentElement.style.setProperty("--prompter-font-size", `${fontSize}px`);
+  document.documentElement.style.setProperty("--prompter-line-height", `${lineHeight}`);
   document.documentElement.style.setProperty("--prompter-bg", `rgba(15, 17, 21, ${alpha})`);
+
+  fontSizeValue.textContent = `${fontSize}px`;
+  lineHeightValue.textContent = `${lineHeight.toFixed(1)}`;
   opacityValue.textContent = `${opacityRange.value}%`;
-});
+  speedValue.textContent = `${parseFloat(speedRange.value)}`;
+}
+
+fontSizeRange.addEventListener("input", applyPrompterStyles);
+lineHeightRange.addEventListener("input", applyPrompterStyles);
+opacityRange.addEventListener("input", applyPrompterStyles);
+speedRange.addEventListener("input", applyPrompterStyles);
 
 toggleMirrorBtn.addEventListener("click", () => {
   cameraPreview.classList.toggle("mirrored");
 });
 
-// Desplazamiento suave del texto
+function updateScrollButtonLabel() {
+  pauseScrollBtn.textContent = isScrolling ? "⏸ Pausar texto" : "▶ Desplazar texto";
+}
+
 function stepScroll(timestamp) {
-  if (!isScrolling || isPaused) return;
+  if (!isScrolling) return;
 
-  if (!lastFrameTime) lastFrameTime = timestamp;
-  const deltaSeconds = (timestamp - lastFrameTime) / 1000;
-  lastFrameTime = timestamp;
+  if (!lastScrollTime) lastScrollTime = timestamp;
+  const deltaSeconds = Math.min((timestamp - lastScrollTime) / 1000, 0.1);
+  lastScrollTime = timestamp;
 
-  // Velocidad en píxeles por segundo (slider 0 a 15 -> 0 a ~150 px/s)
-  const pixelsPerSecond = parseFloat(speedRange.value) * 10;
-  prompterViewport.scrollTop += pixelsPerSecond * deltaSeconds;
+  // Velocidad 0..15 -> 0..165 px/s
+  const speed = parseFloat(speedRange.value);
+  const pixelsPerSecond = speed * 11;
+  scrollAccumulator += pixelsPerSecond * deltaSeconds;
 
-  const maxScroll = prompterViewport.scrollHeight - prompterViewport.clientHeight;
-  if (prompterViewport.scrollTop >= maxScroll) {
+  const maxScroll = Math.max(0, prompterViewport.scrollHeight - prompterViewport.clientHeight);
+  if (maxScroll > 0 && Math.abs(scrollAccumulator) >= 0.5) {
+    const nextTop = Math.min(maxScroll, Math.max(0, prompterViewport.scrollTop + scrollAccumulator));
+    const appliedDelta = nextTop - prompterViewport.scrollTop;
+    prompterViewport.scrollTop = nextTop;
+    scrollAccumulator -= appliedDelta;
+  }
+
+  if (maxScroll > 0 && prompterViewport.scrollTop >= maxScroll - 1) {
     isScrolling = false;
-    pauseScrollBtn.textContent = "⏸ Pausar texto";
-    pauseScrollBtn.disabled = true;
+    updateScrollButtonLabel();
+    scrollRafId = null;
     return;
   }
 
-  rafId = requestAnimationFrame(stepScroll);
+  scrollRafId = requestAnimationFrame(stepScroll);
 }
 
 function startScrolling() {
+  if (isScrolling) return;
   isScrolling = true;
-  isPaused = false;
-  lastFrameTime = 0;
-  pauseScrollBtn.disabled = false;
-  pauseScrollBtn.textContent = "⏸ Pausar texto";
-  cancelAnimationFrame(rafId);
-  rafId = requestAnimationFrame(stepScroll);
+  lastScrollTime = 0;
+  updateScrollButtonLabel();
+  if (scrollRafId) cancelAnimationFrame(scrollRafId);
+  scrollRafId = requestAnimationFrame(stepScroll);
 }
 
+function stopScrolling() {
+  isScrolling = false;
+  lastScrollTime = 0;
+  updateScrollButtonLabel();
+  if (scrollRafId) {
+    cancelAnimationFrame(scrollRafId);
+    scrollRafId = null;
+  }
+}
+
+// Permite probar/pausar/reanudar el scroll en cualquier momento
 pauseScrollBtn.addEventListener("click", () => {
-  if (!isScrolling) return;
-  isPaused = !isPaused;
-  pauseScrollBtn.textContent = isPaused ? "▶ Reanudar texto" : "⏸ Pausar texto";
-  if (!isPaused) {
-    lastFrameTime = 0;
-    rafId = requestAnimationFrame(stepScroll);
+  if (isScrolling) {
+    stopScrolling();
+  } else {
+    startScrolling();
   }
 });
 
 resetScrollBtn.addEventListener("click", () => {
   prompterViewport.scrollTop = 0;
-  lastFrameTime = 0;
+  scrollAccumulator = 0;
+  lastScrollTime = 0;
 });
 
-// Activar cámara + grabación + desplazamiento simultáneamente
+// Detección de audio en canales izquierdo (L) y derecho (R)
+function setupStereoMeter(stream) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    audioStatus.textContent = "Web Audio no soportado";
+    return;
+  }
+
+  const audioTracks = stream.getAudioTracks();
+  if (!audioTracks.length) {
+    audioStatus.textContent = "Sin micrófono";
+    return;
+  }
+
+  try {
+    if (!audioContext) {
+      audioContext = new AudioCtx();
+    }
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+
+    if (audioSource) audioSource.disconnect();
+    if (splitter) splitter.disconnect();
+
+    audioSource = audioContext.createMediaStreamSource(stream);
+    splitter = audioContext.createChannelSplitter(2);
+
+    analyserLeft = audioContext.createAnalyser();
+    analyserRight = audioContext.createAnalyser();
+    analyserLeft.fftSize = 512;
+    analyserRight.fftSize = 512;
+    analyserLeft.smoothingTimeConstant = 0.72;
+    analyserRight.smoothingTimeConstant = 0.72;
+
+    dataLeft = new Uint8Array(analyserLeft.frequencyBinCount);
+    dataRight = new Uint8Array(analyserRight.frequencyBinCount);
+
+    audioSource.connect(splitter);
+    splitter.connect(analyserLeft, 0);
+    // Si la fuente es mono, el canal 1 puede no traer señal; replicamos el canal 0 si solo hay 1 canal
+    const channelCount = audioSource.channelCount || 1;
+    splitter.connect(analyserRight, channelCount > 1 ? 1 : 0);
+
+    audioStatus.textContent = channelCount > 1 ? "Estéreo L/R activo" : "Micrófono activo (L/R)";
+    audioStatus.classList.add("active");
+
+    if (!meterRafId) {
+      renderStereoMeter();
+    }
+  } catch (err) {
+    console.error("Error configurando medidor de audio:", err);
+    audioStatus.textContent = "Error de audio";
+  }
+}
+
+function computeRmsDb(byteArray) {
+  let sumSquares = 0;
+  for (let i = 0; i < byteArray.length; i++) {
+    const normalized = (byteArray[i] - 128) / 128;
+    sumSquares += normalized * normalized;
+  }
+  const rms = Math.sqrt(sumSquares / byteArray.length);
+  if (rms <= 0.0001) {
+    return { db: -Infinity, percent: 0 };
+  }
+  const db = 20 * Math.log10(rms);
+  const clampedDb = Math.max(-60, Math.min(0, db));
+  const percent = ((clampedDb + 60) / 60) * 100;
+  return { db, percent };
+}
+
+function renderStereoMeter() {
+  if (analyserLeft && analyserRight && dataLeft && dataRight) {
+    analyserLeft.getByteTimeDomainData(dataLeft);
+    analyserRight.getByteTimeDomainData(dataRight);
+
+    const left = computeRmsDb(dataLeft);
+    const right = computeRmsDb(dataRight);
+
+    meterLeft.style.width = `${left.percent.toFixed(1)}%`;
+    meterRight.style.width = `${right.percent.toFixed(1)}%`;
+
+    dbLeft.textContent = Number.isFinite(left.db) ? `${left.db.toFixed(1)} dB` : "-∞ dB";
+    dbRight.textContent = Number.isFinite(right.db) ? `${right.db.toFixed(1)} dB` : "-∞ dB";
+  }
+
+  meterRafId = requestAnimationFrame(renderStereoMeter);
+}
+
+// Activar cámara 9:16 + audio L/R + grabación + desplazamiento simultáneamente
 async function initCameraAndRecord() {
   try {
     if (!mediaStream) {
       mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: true
+        video: {
+          facingMode: "user",
+          width: { ideal: 720 },
+          height: { ideal: 1280 },
+          aspectRatio: { ideal: 9 / 16 }
+        },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
       });
       cameraPreview.srcObject = mediaStream;
     }
+
+    setupStereoMeter(mediaStream);
 
     recordedChunks = [];
     const mimeType = getSupportedMimeType();
@@ -135,7 +281,7 @@ async function initCameraAndRecord() {
     startScrolling();
   } catch (err) {
     console.error(err);
-    alert("No se pudo acceder a la cámara o al micrófono. Revisa los permisos del navegador y asegúrate de usar HTTPS o localhost.");
+    alert("No se pudo acceder a la cámara o al micrófono. Revisa los permisos del navegador y asegúrate de usar HTTPS.");
   }
 }
 
@@ -150,16 +296,12 @@ function getSupportedMimeType() {
 }
 
 function handleRecordingStopped() {
-  isScrolling = false;
-  isPaused = false;
-  cancelAnimationFrame(rafId);
+  stopScrolling();
 
   recIndicator.textContent = "● LISTO";
   recIndicator.classList.remove("recording");
 
   startBothBtn.disabled = false;
-  pauseScrollBtn.disabled = true;
-  pauseScrollBtn.textContent = "⏸ Pausar texto";
   stopRecordBtn.disabled = true;
   prompterText.setAttribute("contenteditable", "true");
 
@@ -171,12 +313,11 @@ function handleRecordingStopped() {
   const url = URL.createObjectURL(blob);
 
   recordedVideo.src = url;
-  const filename = `teleprompter-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${extension}`;
+  const filename = `teleprompter-9x16-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${extension}`;
   downloadLink.href = url;
   downloadLink.download = filename;
   resultSection.classList.remove("hidden");
 
-  // Disparar descarga automática para facilitar guardar en galería/archivos
   const tempLink = document.createElement("a");
   tempLink.href = url;
   tempLink.download = filename;
@@ -223,3 +364,7 @@ pipContainer.addEventListener("pointermove", (e) => {
 pipContainer.addEventListener("pointerup", () => {
   isDragging = false;
 });
+
+// Inicializar valores de controles al cargar
+applyPrompterStyles();
+updateScrollButtonLabel();

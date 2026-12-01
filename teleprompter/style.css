@@ -11,6 +11,8 @@
   --secondary: #272c37;
   --secondary-hover: #343b4a;
   --prompter-bg: rgba(15, 17, 21, 0.85);
+  --prompter-font-size: 34px;
+  --prompter-line-height: 1.5;
 }
 
 * {
@@ -30,7 +32,7 @@ body {
 
 .app {
   width: 100%;
-  max-width: 1100px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 16px;
   display: flex;
@@ -71,7 +73,7 @@ body {
 .stage {
   position: relative;
   flex: 1;
-  min-height: 56dvh;
+  min-height: 54dvh;
   display: flex;
 }
 
@@ -92,39 +94,41 @@ body {
   right: 0;
   top: 32%;
   height: 2px;
-  background: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.5);
   pointer-events: none;
   z-index: 2;
 }
 
 .prompter-viewport {
+  position: relative;
   flex: 1;
   overflow-y: auto;
-  padding: 28% 28px 55%;
+  padding: 26% 32px 58%;
   scroll-behavior: auto;
+  will-change: scroll-position;
 }
 
 .prompter-text {
-  font-size: 34px;
-  line-height: 1.5;
+  font-size: var(--prompter-font-size);
+  line-height: var(--prompter-line-height);
   color: var(--text);
   white-space: pre-wrap;
   outline: none;
-  max-width: 780px;
+  max-width: 760px;
   margin: 0 auto;
 }
 
-/* Recuadro Picture-in-Picture flotante */
+/* Recuadro flotante Picture-in-Picture en proporción 9:16 */
 .pip-container {
   position: fixed;
   right: 20px;
-  bottom: 150px;
-  width: 220px;
+  bottom: 130px;
+  width: 154px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   z-index: 20;
   touch-action: none;
 }
@@ -133,10 +137,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  font-size: 0.78rem;
+  padding: 6px 8px;
+  font-size: 0.75rem;
   color: var(--muted);
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.4);
   cursor: grab;
   user-select: none;
 }
@@ -150,14 +154,14 @@ body {
   color: var(--text);
   border: 1px solid var(--panel-border);
   border-radius: 6px;
-  padding: 2px 7px;
+  padding: 2px 6px;
   font-size: 0.75rem;
   cursor: pointer;
 }
 
 #cameraPreview {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 9 / 16;
   object-fit: cover;
   display: block;
   background: #050608;
@@ -165,6 +169,75 @@ body {
 
 #cameraPreview.mirrored {
   transform: scaleX(-1);
+}
+
+/* Visor de audio L / R */
+.audio-meter-panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.audio-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.audio-status {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.audio-status.active {
+  color: #34d399;
+}
+
+.channels-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.channel-row {
+  display: grid;
+  grid-template-columns: 22px 1fr 64px;
+  align-items: center;
+  gap: 10px;
+}
+
+.channel-label {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.meter-track {
+  height: 12px;
+  background: #0d1016;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #22c55e 0%, #eab308 72%, #ef4444 100%);
+  transition: width 0.04s linear;
+}
+
+.db-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 .controls {
@@ -186,7 +259,7 @@ body {
 
 .sliders {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 14px;
 }
 
@@ -273,19 +346,19 @@ input[type="range"] {
 
 #recordedVideo {
   width: 100%;
-  max-height: 360px;
+  max-height: 420px;
   border-radius: 10px;
   background: #000;
 }
 
 @media (max-width: 640px) {
   .pip-container {
-    width: 145px;
+    width: 112px;
     right: 12px;
-    bottom: 210px;
+    bottom: 220px;
   }
 
   .prompter-viewport {
-    padding: 25% 18px 60%;
+    padding: 24% 18px 62%;
   }
 }
