@@ -3,6 +3,7 @@ const prompterText = document.getElementById("prompterText");
 const cameraPreview = document.getElementById("cameraPreview");
 const pipContainer = document.getElementById("pipContainer");
 const toggleMirrorBtn = document.getElementById("toggleMirrorBtn");
+const formatBadge = document.getElementById("formatBadge");
 
 const startBothBtn = document.getElementById("startBothBtn");
 const pauseScrollBtn = document.getElementById("pauseScrollBtn");
@@ -35,10 +36,16 @@ let verticalCaptureStream = null;
 let mediaRecorder = null;
 let recordedChunks = [];
 
-// Canvas oculto para componer el cuadro nativo 9:16 vertical (720x1280)
+// Canvas oculto para forzar salida estrictamente vertical 9:16 (720x1280)
+const TARGET_WIDTH = 720;
+const TARGET_HEIGHT = 1280;
+const TARGET_RATIO = TARGET_WIDTH / TARGET_HEIGHT; // 0.5625
+
 let cropCanvas = null;
 let cropCtx = null;
-let cropRafId = null;
+let isComposingVertical = false;
+let rafComposeId = null;
+let rvfcId = null;
 
 // Estado real de scroll (acumulador decimal para evitar redondeo sub-pixel)
 let isScrolling = false;
@@ -238,68 +245,126 @@ function renderStereoMeter() {
   meterRafId = requestAnimationFrame(renderStereoMeter);
 }
 
-// Fuerza la captura nativa en 720x1280 (9:16 vertical) mediante recorte central ("cover") en canvas
-function createVertical9x16Stream(sourceStream) {
-  const targetWidth = 720;
-  const targetHeight = 1280;
-  const targetRatio = targetWidth / targetHeight; // 0.5625 (9:16)
+function waitForVideoMetadata(videoEl) {
+  return new Promise((resolve) => {
+    if (videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      resolve();
+      return;
+    }
+    const onReady = () => {
+      if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+        videoEl.removeEventListener("loadedmetadata", onReady);
+        videoEl.removeEventListener("canplay", onReady);
+        resolve();
+      }
+    };
+    videoEl.addEventListener("loadedmetadata", onReady);
+    videoEl.addEventListener("canplay", onReady);
+    setTimeout(resolve, 1200);
+  });
+}
 
-  if (!cropCanvas) {
-    cropCanvas = document.createElement("canvas");
-    cropCanvas.width = targetWidth;
-    cropCanvas.height = targetHeight;
-    cropCtx = cropCanvas.getContext("2d", { alpha: false });
-  }
+function drawCropped9x16Frame() {
+  if (!isComposingVertical || !cropCtx || !cropCanvas) return;
 
-  function drawVerticalFrame() {
-    if (!rawCameraStream) return;
+  const vw = cameraPreview.videoWidth || 1280;
+  const vh = cameraPreview.videoHeight || 720;
 
-    const vw = cameraPreview.videoWidth || 1280;
-    const vh = cameraPreview.videoHeight || 720;
+  if (vw > 0 && vh > 0) {
     const srcRatio = vw / vh;
-
     let sx = 0;
     let sy = 0;
     let sw = vw;
     let sh = vh;
 
-    if (srcRatio > targetRatio) {
-      // Fuente más ancha que 9:16 -> recortar laterales al centro
-      sw = vh * targetRatio;
+    if (srcRatio > TARGET_RATIO) {
+      // Fuente horizontal (p. ej. 16:9): recorta franja vertical central 9:16
+      sw = Math.min(vw, vh * TARGET_RATIO);
+      sh = vh;
       sx = (vw - sw) / 2;
-    } else if (srcRatio < targetRatio) {
-      // Fuente más alta que 9:16 -> recortar arriba/abajo al centro
-      sh = vw / targetRatio;
+      sy = 0;
+    } else if (srcRatio < TARGET_RATIO) {
+      // Fuente más alta que 9:16: recorta arriba/abajo al centro
+      sw = vw;
+      sh = Math.min(vh, vw / TARGET_RATIO);
+      sx = 0;
       sy = (vh - sh) / 2;
     }
 
     cropCtx.save();
     if (cameraPreview.classList.contains("mirrored")) {
-      cropCtx.translate(targetWidth, 0);
+      cropCtx.translate(TARGET_WIDTH, 0);
       cropCtx.scale(-1, 1);
     }
-    cropCtx.drawImage(cameraPreview, sx, sy, sw, sh, 0, 0, targetWidth, targetHeight);
+    cropCtx.drawImage(cameraPreview, sx, sy, sw, sh, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
     cropCtx.restore();
+  }
+}
 
-    cropRafId = requestAnimationFrame(drawVerticalFrame);
+function startVerticalLoop() {
+  stopVerticalLoop();
+  isComposingVertical = true;
+
+  if (typeof cameraPreview.requestVideoFrameCallback === "function") {
+    const onFrame = () => {
+      if (!isComposingVertical) return;
+      drawCropped9x16Frame();
+      rvfcId = cameraPreview.requestVideoFrameCallback(onFrame);
+    };
+    rvfcId = cameraPreview.requestVideoFrameCallback(onFrame);
   }
 
-  if (cropRafId) cancelAnimationFrame(cropRafId);
-  cropRafId = requestAnimationFrame(drawVerticalFrame);
+  const onRaf = () => {
+    if (!isComposingVertical) return;
+    drawCropped9x16Frame();
+    rafComposeId = requestAnimationFrame(onRaf);
+  };
+  rafComposeId = requestAnimationFrame(onRaf);
+}
+
+function stopVerticalLoop() {
+  isComposingVertical = false;
+  if (rafComposeId) {
+    cancelAnimationFrame(rafComposeId);
+    rafComposeId = null;
+  }
+  if (rvfcId && typeof cameraPreview.cancelVideoFrameCallback === "function") {
+    cameraPreview.cancelVideoFrameCallback(rvfcId);
+    rvfcId = null;
+  }
+}
+
+// Crea un stream de video estrictamente vertical 720x1280 (9:16) + audio del micrófono
+function createVertical9x16Stream(sourceStream) {
+  if (!cropCanvas) {
+    cropCanvas = document.createElement("canvas");
+    cropCanvas.width = TARGET_WIDTH;
+    cropCanvas.height = TARGET_HEIGHT;
+    cropCtx = cropCanvas.getContext("2d", { alpha: false });
+  }
+
+  // Dibujar un primer cuadro antes de capturar el stream
+  isComposingVertical = true;
+  drawCropped9x16Frame();
+  startVerticalLoop();
 
   const canvasStream = cropCanvas.captureStream(30);
-  const combinedTracks = [...canvasStream.getVideoTracks(), ...sourceStream.getAudioTracks()];
-  return new MediaStream(combinedTracks);
-}
-
-function stopVerticalComposer() {
-  if (cropRafId) {
-    cancelAnimationFrame(cropRafId);
-    cropRafId = null;
+  const videoTrack = canvasStream.getVideoTracks()[0];
+  if (videoTrack && typeof videoTrack.applyConstraints === "function") {
+    videoTrack
+      .applyConstraints({
+        width: { exact: TARGET_WIDTH },
+        height: { exact: TARGET_HEIGHT },
+        aspectRatio: { exact: TARGET_RATIO }
+      })
+      .catch(() => {});
   }
+
+  const audioTracks = sourceStream.getAudioTracks();
+  return new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
 }
 
-// Activar cámara + recorte nativo 9:16 + audio L/R + grabación + desplazamiento
+// Activar cámara + recorte estricto 9:16 vertical + audio L/R + grabación + desplazamiento
 async function initCameraAndRecord() {
   try {
     if (!rawCameraStream) {
@@ -307,7 +372,7 @@ async function initCameraAndRecord() {
         video: {
           facingMode: "user",
           width: { ideal: 1280 },
-          height: { ideal: 1280 }
+          height: { ideal: 720 }
         },
         audio: {
           echoCancellation: true,
@@ -319,17 +384,23 @@ async function initCameraAndRecord() {
       await cameraPreview.play().catch(() => {});
     }
 
+    await waitForVideoMetadata(cameraPreview);
+
+    const vw = cameraPreview.videoWidth || 1280;
+    const vh = cameraPreview.videoHeight || 720;
+    formatBadge.textContent = `Salida 9:16 (${TARGET_WIDTH}×${TARGET_HEIGHT}) · Fuente ${vw}×${vh}`;
+
     setupStereoMeter(rawCameraStream);
 
     verticalCaptureStream = createVertical9x16Stream(rawCameraStream);
 
     recordedChunks = [];
     const mimeType = getSupportedMimeType();
-    const options = mimeType
-      ? { mimeType, videoBitsPerSecond: 3500000 }
-      : { videoBitsPerSecond: 3500000 };
+    const mediaRecorder = mimeType
+      ? new MediaRecorder(verticalCaptureStream, { mimeType, videoBitsPerSecond: 3500000 })
+      : new MediaRecorder(verticalCaptureStream, { videoBitsPerSecond: 3500000 });
 
-    mediaRecorder = new MediaRecorder(verticalCaptureStream, options);
+    window.__activeTeleprompterRecorder = mediaRecorder;
 
     mediaRecorder.ondataavailable = (event) => {
       if (event.data && event.data.size > 0) {
@@ -337,7 +408,7 @@ async function initCameraAndRecord() {
       }
     };
 
-    mediaRecorder.onstop = handleRecordingStopped;
+    mediaRecorder.onstop = () => handleRecordingStopped(mediaRecorder);
 
     mediaRecorder.start(250);
     recIndicator.textContent = "● GRABANDO 9:16";
@@ -364,9 +435,14 @@ function getSupportedMimeType() {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
 }
 
-function handleRecordingStopped() {
+function handleRecordingStopped(recorderInstance) {
   stopScrolling();
-  stopVerticalComposer();
+  stopVerticalLoop();
+
+  if (verticalCaptureStream) {
+    verticalCaptureStream.getVideoTracks().forEach((track) => track.stop());
+    verticalCaptureStream = null;
+  }
 
   recIndicator.textContent = "● LISTO";
   recIndicator.classList.remove("recording");
@@ -377,7 +453,7 @@ function handleRecordingStopped() {
 
   if (!recordedChunks.length) return;
 
-  const mimeType = mediaRecorder.mimeType || "video/webm";
+  const mimeType = (recorderInstance && recorderInstance.mimeType) || "video/webm";
   const extension = mimeType.includes("mp4") ? "mp4" : "webm";
   const blob = new Blob(recordedChunks, { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -399,8 +475,9 @@ function handleRecordingStopped() {
 startBothBtn.addEventListener("click", initCameraAndRecord);
 
 stopRecordBtn.addEventListener("click", () => {
-  if (mediaRecorder && mediaRecorder.state !== "inactive") {
-    mediaRecorder.stop();
+  const recorder = window.__activeTeleprompterRecorder;
+  if (recorder && recorder.state !== "inactive") {
+    recorder.stop();
   }
 });
 
