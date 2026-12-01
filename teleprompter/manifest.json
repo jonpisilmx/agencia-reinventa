@@ -1,0 +1,219 @@
+{
+  "name": "Teleprompter + Grabadora 9:16",
+  "short_name": "Teleprompter",
+  "description": "Teleprompter con grabación vertical 9:16 y medidor de audio L/R sin conexión.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "orientation": "portrait-primary",
+  "icons": []
+}
+```[cite: 31]
+
+### `sw.js`
+```javascript
+const CACHE_NAME = "teleprompter-9x16-v7";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./style.css",
+  "./script.js",
+  "./manifest.json"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((key) => key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      )
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request)
+        .then((response) => {
+          if (!response || response.status !== 200 || response.type !== "basic") {
+            return response;
+          }
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match("./index.html"));
+    })
+  );
+});
+```[cite: 30]
+
+### `index.html` (con enlace al manifest y registro de Service Worker)
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f1115" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Teleprompter + Grabadora PiP (9:16)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <h1>Teleprompter + Grabadora</h1>
+      <div class="status-group">
+        <span id="formatBadge" class="format-badge">9:16 · 720×1280</span>
+        <span id="recIndicator" class="rec-badge">● LISTO</span>
+      </div>
+    </header>
+
+    <!-- Campo opcional de título para nombrar el archivo de video -->
+    <section class="title-bar" aria-label="Título del video">
+      <label for="videoTitleInput" class="title-label">Título del video (opcional):</label>
+      <input
+        id="videoTitleInput"
+        type="text"
+        maxlength="80"
+        placeholder="Ej. Reel 01 - Gancho sobre contenido (si se deja vacío usa nombre automático)"
+        autocomplete="off"
+      />
+    </section>
+
+    <main class="stage">
+      <!-- Caja de tamaño fijo (400px de alto) para el teleprompter -->
+      <section class="prompter-panel">
+        <div class="eye-line" aria-hidden="true"></div>
+        <div id="prompterViewport" class="prompter-viewport">
+          <div id="prompterText" class="prompter-text" contenteditable="true" spellcheck="true">Escribe o pega aquí tu guion para leer mientras grabas.
+
+Esta caja tiene una altura fija de 400 píxeles, por lo que no crecerá sin importar qué tan largo sea tu texto.
+
+Ajusta el tamaño de la letra y la velocidad de desplazamiento desde los controles de abajo.
+
+Puedes encender la cámara con "Camera ON" para prepararte antes de grabar, o iniciar directo con "REC" / "Iniciar grabación y texto".
+
+Usa el controlador flotante del lado derecho para pausar o reanudar el scroll con tu pulgar.</div>
+        </div>
+      </section>
+
+      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical + botones REC y Camera ON -->
+      <aside id="pipContainer" class="pip-container" aria-label="Vista previa de cámara 9:16">
+        <div class="pip-header">
+          <span>9:16 Vertical</span>
+          <button id="toggleMirrorBtn" type="button" class="mini-btn" title="Espejo">⇄</button>
+        </div>
+        <video id="cameraPreview" autoplay playsinline muted class="mirrored"></video>
+        <div class="pip-footer">
+          <button id="pipRecBtn" type="button" class="pip-rec-btn" title="Iniciar o detener grabación">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="pipRecLabel">REC</span>
+          </button>
+          <button id="cameraOnBtn" type="button" class="pip-cam-btn" title="Activar cámara sin grabar">
+            Camera ON
+          </button>
+        </div>
+      </aside>
+
+      <!-- Controlador flotante de Play / Pause del scroll en el borde derecho centrado -->
+      <div id="floatingScrollDock" class="floating-scroll-dock" aria-label="Control flotante de desplazamiento">
+        <button id="floatingPlayPauseBtn" type="button" class="floating-play-btn" title="Iniciar o pausar desplazamiento del texto">
+          ▶ Scroll
+        </button>
+        <button id="floatingResetBtn" type="button" class="floating-reset-btn" title="Volver al inicio del texto">
+          ↺
+        </button>
+      </div>
+    </main>
+
+    <!-- Visor de detección de audio: canales L y R -->
+    <section class="audio-meter-panel" aria-label="Medidor de audio estéreo">
+      <div class="audio-header">
+        <span>Audio (Canales L / R)</span>
+        <span id="audioStatus" class="audio-status">Sin señal</span>
+      </div>
+      <div class="channels-grid">
+        <div class="channel-row">
+          <span class="channel-label">L</span>
+          <div class="meter-track">
+            <div id="meterLeft" class="meter-fill"></div>
+          </div>
+          <span id="dbLeft" class="db-value">-∞ dB</span>
+        </div>
+        <div class="channel-row">
+          <span class="channel-label">R</span>
+          <div class="meter-track">
+            <div id="meterRight" class="meter-fill"></div>
+          </div>
+          <span id="dbRight" class="db-value">-∞ dB</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controles principales -->
+    <section class="controls">
+      <div class="control-row primary-actions">
+        <button id="startBothBtn" type="button" class="btn btn-primary">▶ Iniciar grabación y texto</button>
+        <button id="pauseScrollBtn" type="button" class="btn btn-secondary">▶ Desplazar texto</button>
+        <button id="resetScrollBtn" type="button" class="btn btn-secondary">↺ Reiniciar texto</button>
+        <button id="stopRecordBtn" type="button" class="btn btn-danger" disabled>⏹ Detener y guardar</button>
+      </div>
+
+      <div class="control-row sliders">
+        <label class="slider-control">
+          <span>Tamaño de letra: <strong id="fontSizeValue">34px</strong></span>
+          <input id="fontSizeRange" type="range" min="18" max="84" value="34" />
+        </label>
+
+        <label class="slider-control">
+          <span>Velocidad: <strong id="speedValue">3</strong></span>
+          <input id="speedRange" type="range" min="0" max="15" step="0.5" value="3" />
+        </label>
+
+        <label class="slider-control">
+          <span>Interlineado: <strong id="lineHeightValue">1.5</strong></span>
+          <input id="lineHeightRange" type="range" min="1.1" max="2.4" step="0.1" value="1.5" />
+        </label>
+      </div>
+    </section>
+
+    <!-- Vista previa del último video grabado -->
+    <section id="resultSection" class="result-section hidden">
+      <h2 id="resultHeading">Última grabación (9:16 Vertical)</h2>
+      <video id="recordedVideo" controls playsinline></video>
+      <div class="result-actions">
+        <a id="downloadLink" class="btn btn-primary" download="teleprompter-9x16.webm">⬇ Descargar video</a>
+      </div>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
+```[cite: 29]
+
+Con los cinco archivos juntos en la carpeta (`index.html`, `style.css`, `script.js`, `manifest.json` y `sw.js`), ya tienes lista la versión offline[cite: 29, 30, 31]. ¿Te gustaría que también guardemos automáticamente el guion y el título en el navegador para que no se pierdan si cierras la app sin conexión?
