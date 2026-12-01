@@ -29,23 +29,23 @@
     </section>
 
     <main class="stage">
-      <!-- Caja de tamaño fijo (800px de alto) para el teleprompter -->
+      <!-- Caja de tamaño fijo (400px de alto) para el teleprompter -->
       <section class="prompter-panel">
         <div class="eye-line" aria-hidden="true"></div>
         <div id="prompterViewport" class="prompter-viewport">
           <div id="prompterText" class="prompter-text" contenteditable="true" spellcheck="true">Escribe o pega aquí tu guion para leer mientras grabas.
 
-Esta caja tiene una altura fija de 800 píxeles, por lo que no crecerá sin importar qué tan largo sea tu texto.
+Esta caja tiene una altura fija de 400 píxeles, por lo que no crecerá sin importar qué tan largo sea tu texto.
 
 Ajusta el tamaño de la letra y la velocidad de desplazamiento desde los controles de abajo.
 
-Cuando presiones "Iniciar grabación y texto" o el botón REC bajo tu cámara, se activará la grabación en formato 9:16 vertical y el texto comenzará a desplazarse.
+Puedes encender la cámara con "Camera ON" para prepararte antes de grabar, o iniciar directo con "REC" / "Iniciar grabación y texto".
 
 Usa el controlador flotante del lado derecho para pausar o reanudar el scroll con tu pulgar.</div>
         </div>
       </section>
 
-      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical + botón REC inferior -->
+      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical + botones REC y Camera ON -->
       <aside id="pipContainer" class="pip-container" aria-label="Vista previa de cámara 9:16">
         <div class="pip-header">
           <span>9:16 Vertical</span>
@@ -56,6 +56,9 @@ Usa el controlador flotante del lado derecho para pausar o reanudar el scroll co
           <button id="pipRecBtn" type="button" class="pip-rec-btn" title="Iniciar o detener grabación">
             <span class="rec-dot" aria-hidden="true"></span>
             <span id="pipRecLabel">REC</span>
+          </button>
+          <button id="cameraOnBtn" type="button" class="pip-cam-btn" title="Activar cámara sin grabar">
+            Camera ON
           </button>
         </div>
       </aside>
@@ -118,11 +121,6 @@ Usa el controlador flotante del lado derecho para pausar o reanudar el scroll co
         <label class="slider-control">
           <span>Interlineado: <strong id="lineHeightValue">1.5</strong></span>
           <input id="lineHeightRange" type="range" min="1.1" max="2.4" step="0.1" value="1.5" />
-        </label>
-
-        <label class="slider-control">
-          <span>Opacidad del fondo: <strong id="opacityValue">85%</strong></span>
-          <input id="opacityRange" type="range" min="20" max="100" value="85" />
         </label>
       </div>
     </section>

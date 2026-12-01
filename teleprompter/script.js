@@ -5,6 +5,7 @@ const pipContainer = document.getElementById("pipContainer");
 const toggleMirrorBtn = document.getElementById("toggleMirrorBtn");
 const pipRecBtn = document.getElementById("pipRecBtn");
 const pipRecLabel = document.getElementById("pipRecLabel");
+const cameraOnBtn = document.getElementById("cameraOnBtn");
 const formatBadge = document.getElementById("formatBadge");
 const videoTitleInput = document.getElementById("videoTitleInput");
 
@@ -19,12 +20,10 @@ const floatingResetBtn = document.getElementById("floatingResetBtn");
 const fontSizeRange = document.getElementById("fontSizeRange");
 const speedRange = document.getElementById("speedRange");
 const lineHeightRange = document.getElementById("lineHeightRange");
-const opacityRange = document.getElementById("opacityRange");
 
 const fontSizeValue = document.getElementById("fontSizeValue");
 const speedValue = document.getElementById("speedValue");
 const lineHeightValue = document.getElementById("lineHeightValue");
-const opacityValue = document.getElementById("opacityValue");
 
 const meterLeft = document.getElementById("meterLeft");
 const meterRight = document.getElementById("meterRight");
@@ -73,28 +72,30 @@ let meterRafId = null;
 function applyPrompterStyles() {
   const fontSize = parseFloat(fontSizeRange.value);
   const lineHeight = parseFloat(lineHeightRange.value);
-  const alpha = parseFloat(opacityRange.value) / 100;
 
   prompterText.style.fontSize = `${fontSize}px`;
   prompterText.style.lineHeight = `${lineHeight}`;
   document.documentElement.style.setProperty("--prompter-font-size", `${fontSize}px`);
   document.documentElement.style.setProperty("--prompter-line-height", `${lineHeight}`);
-  document.documentElement.style.setProperty("--prompter-bg", `rgba(15, 17, 21, ${alpha})`);
 
   fontSizeValue.textContent = `${fontSize}px`;
   lineHeightValue.textContent = `${lineHeight.toFixed(1)}`;
-  opacityValue.textContent = `${opacityRange.value}%`;
   speedValue.textContent = `${parseFloat(speedRange.value)}`;
 }
 
 fontSizeRange.addEventListener("input", applyPrompterStyles);
 lineHeightRange.addEventListener("input", applyPrompterStyles);
-opacityRange.addEventListener("input", applyPrompterStyles);
 speedRange.addEventListener("input", applyPrompterStyles);
 
 toggleMirrorBtn.addEventListener("click", () => {
   cameraPreview.classList.toggle("mirrored");
 });
+
+function syncCameraButtonUi() {
+  const active = Boolean(rawCameraStream && rawCameraStream.active);
+  cameraOnBtn.classList.toggle("active", active);
+  cameraOnBtn.textContent = active ? "Camera ON ✓" : "Camera ON";
+}
 
 function syncRecordingUi(recording) {
   isRecordingActive = recording;
@@ -116,6 +117,7 @@ function syncRecordingUi(recording) {
     videoTitleInput.disabled = false;
     prompterText.setAttribute("contenteditable", "true");
   }
+  syncCameraButtonUi();
 }
 
 function updateScrollButtonLabels() {
@@ -301,6 +303,34 @@ function waitForVideoMetadata(videoEl) {
   });
 }
 
+async function ensureCameraPreviewOn() {
+  if (!rawCameraStream || !rawCameraStream.active) {
+    rawCameraStream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: "user",
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    });
+    cameraPreview.srcObject = rawCameraStream;
+    await cameraPreview.play().catch(() => {});
+  }
+
+  await waitForVideoMetadata(cameraPreview);
+
+  const vw = cameraPreview.videoWidth || 1280;
+  const vh = cameraPreview.videoHeight || 720;
+  formatBadge.textContent = `Salida 9:16 (${TARGET_WIDTH}×${TARGET_HEIGHT}) · Fuente ${vw}×${vh}`;
+
+  setupStereoMeter(rawCameraStream);
+  syncCameraButtonUi();
+}
+
 function drawCropped9x16Frame() {
   if (!isComposingVertical || !cropCtx || !cropCanvas) return;
 
@@ -414,30 +444,7 @@ async function initCameraAndRecord() {
   if (isRecordingActive) return;
 
   try {
-    if (!rawCameraStream) {
-      rawCameraStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "user",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
-      cameraPreview.srcObject = rawCameraStream;
-      await cameraPreview.play().catch(() => {});
-    }
-
-    await waitForVideoMetadata(cameraPreview);
-
-    const vw = cameraPreview.videoWidth || 1280;
-    const vh = cameraPreview.videoHeight || 720;
-    formatBadge.textContent = `Salida 9:16 (${TARGET_WIDTH}×${TARGET_HEIGHT}) · Fuente ${vw}×${vh}`;
-
-    setupStereoMeter(rawCameraStream);
+    await ensureCameraPreviewOn();
 
     verticalCaptureStream = createVertical9x16Stream(rawCameraStream);
 
@@ -531,6 +538,15 @@ function handleRecordingStopped(recorderInstance) {
 startBothBtn.addEventListener("click", initCameraAndRecord);
 stopRecordBtn.addEventListener("click", stopCameraRecording);
 pipRecBtn.addEventListener("click", toggleRecording);
+
+cameraOnBtn.addEventListener("click", async () => {
+  try {
+    await ensureCameraPreviewOn();
+  } catch (err) {
+    console.error(err);
+    alert("No se pudo encender la cámara. Revisa los permisos del navegador y asegúrate de usar HTTPS.");
+  }
+});
 
 // Arrastre del recuadro Picture-in-Picture
 let isDragging = false;
