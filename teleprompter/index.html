@@ -16,18 +16,32 @@
       </div>
     </header>
 
+    <!-- Campo opcional de título para nombrar el archivo de video -->
+    <section class="title-bar" aria-label="Título del video">
+      <label for="videoTitleInput" class="title-label">Título del video (opcional):</label>
+      <input
+        id="videoTitleInput"
+        type="text"
+        maxlength="80"
+        placeholder="Ej. Reel 01 - Gancho sobre contenido (si se deja vacío usa nombre automático)"
+        autocomplete="off"
+      />
+    </section>
+
     <main class="stage">
-      <!-- Área del teleprompter -->
+      <!-- Caja de tamaño fijo (800px de alto) para el teleprompter -->
       <section class="prompter-panel">
         <div class="eye-line" aria-hidden="true"></div>
         <div id="prompterViewport" class="prompter-viewport">
           <div id="prompterText" class="prompter-text" contenteditable="true" spellcheck="true">Escribe o pega aquí tu guion para leer mientras grabas.
 
+Esta caja tiene una altura fija de 800 píxeles, por lo que no crecerá sin importar qué tan largo sea tu texto.
+
 Ajusta el tamaño de la letra y la velocidad de desplazamiento desde los controles de abajo.
 
 Cuando presiones "Iniciar grabación y texto", se activará la cámara en el recuadro Picture-in-Picture en formato 9:16 vertical, comenzará la grabación de video y el texto empezará a desplazarse suavemente.
 
-También puedes probar el desplazamiento o reanudar/pausar en cualquier momento mientras lees tu guion.</div>
+También puedes usar el botón flotante de Play/Pausa del scroll en cualquier momento mientras lees tu guion.</div>
         </div>
       </section>
 
@@ -39,6 +53,16 @@ También puedes probar el desplazamiento o reanudar/pausar en cualquier momento 
         </div>
         <video id="cameraPreview" autoplay playsinline muted class="mirrored"></video>
       </aside>
+
+      <!-- Controlador flotante de Play / Pause para el scroll -->
+      <div id="floatingScrollDock" class="floating-scroll-dock" aria-label="Control flotante de desplazamiento">
+        <button id="floatingPlayPauseBtn" type="button" class="floating-play-btn" title="Iniciar o pausar desplazamiento del texto">
+          ▶ Scroll
+        </button>
+        <button id="floatingResetBtn" type="button" class="floating-reset-btn" title="Volver al inicio del texto">
+          ↺
+        </button>
+      </div>
     </main>
 
     <!-- Visor de detección de audio: canales L y R -->
@@ -99,7 +123,7 @@ También puedes probar el desplazamiento o reanudar/pausar en cualquier momento 
 
     <!-- Vista previa del último video grabado -->
     <section id="resultSection" class="result-section hidden">
-      <h2>Última grabación (9:16 Vertical)</h2>
+      <h2 id="resultHeading">Última grabación (9:16 Vertical)</h2>
       <video id="recordedVideo" controls playsinline></video>
       <div class="result-actions">
         <a id="downloadLink" class="btn btn-primary" download="teleprompter-9x16.webm">⬇ Descargar video</a>

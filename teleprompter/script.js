@@ -4,11 +4,15 @@ const cameraPreview = document.getElementById("cameraPreview");
 const pipContainer = document.getElementById("pipContainer");
 const toggleMirrorBtn = document.getElementById("toggleMirrorBtn");
 const formatBadge = document.getElementById("formatBadge");
+const videoTitleInput = document.getElementById("videoTitleInput");
 
 const startBothBtn = document.getElementById("startBothBtn");
 const pauseScrollBtn = document.getElementById("pauseScrollBtn");
 const resetScrollBtn = document.getElementById("resetScrollBtn");
 const stopRecordBtn = document.getElementById("stopRecordBtn");
+
+const floatingPlayPauseBtn = document.getElementById("floatingPlayPauseBtn");
+const floatingResetBtn = document.getElementById("floatingResetBtn");
 
 const fontSizeRange = document.getElementById("fontSizeRange");
 const speedRange = document.getElementById("speedRange");
@@ -28,12 +32,12 @@ const audioStatus = document.getElementById("audioStatus");
 
 const recIndicator = document.getElementById("recIndicator");
 const resultSection = document.getElementById("resultSection");
+const resultHeading = document.getElementById("resultHeading");
 const recordedVideo = document.getElementById("recordedVideo");
 const downloadLink = document.getElementById("downloadLink");
 
 let rawCameraStream = null;
 let verticalCaptureStream = null;
-let mediaRecorder = null;
 let recordedChunks = [];
 
 // Canvas oculto para forzar salida estrictamente vertical 9:16 (720x1280)
@@ -89,8 +93,10 @@ toggleMirrorBtn.addEventListener("click", () => {
   cameraPreview.classList.toggle("mirrored");
 });
 
-function updateScrollButtonLabel() {
+function updateScrollButtonLabels() {
   pauseScrollBtn.textContent = isScrolling ? "⏸ Pausar texto" : "▶ Desplazar texto";
+  floatingPlayPauseBtn.textContent = isScrolling ? "⏸ Pausar" : "▶ Scroll";
+  floatingPlayPauseBtn.classList.toggle("active", isScrolling);
 }
 
 function stepScroll(timestamp) {
@@ -115,7 +121,7 @@ function stepScroll(timestamp) {
 
   if (maxScroll > 0 && prompterViewport.scrollTop >= maxScroll - 1) {
     isScrolling = false;
-    updateScrollButtonLabel();
+    updateScrollButtonLabels();
     scrollRafId = null;
     return;
   }
@@ -127,7 +133,7 @@ function startScrolling() {
   if (isScrolling) return;
   isScrolling = true;
   lastScrollTime = 0;
-  updateScrollButtonLabel();
+  updateScrollButtonLabels();
   if (scrollRafId) cancelAnimationFrame(scrollRafId);
   scrollRafId = requestAnimationFrame(stepScroll);
 }
@@ -135,26 +141,32 @@ function startScrolling() {
 function stopScrolling() {
   isScrolling = false;
   lastScrollTime = 0;
-  updateScrollButtonLabel();
+  updateScrollButtonLabels();
   if (scrollRafId) {
     cancelAnimationFrame(scrollRafId);
     scrollRafId = null;
   }
 }
 
-pauseScrollBtn.addEventListener("click", () => {
+function toggleScrolling() {
   if (isScrolling) {
     stopScrolling();
   } else {
     startScrolling();
   }
-});
+}
 
-resetScrollBtn.addEventListener("click", () => {
+function resetScrolling() {
   prompterViewport.scrollTop = 0;
   scrollAccumulator = 0;
   lastScrollTime = 0;
-});
+}
+
+pauseScrollBtn.addEventListener("click", toggleScrolling);
+floatingPlayPauseBtn.addEventListener("click", toggleScrolling);
+
+resetScrollBtn.addEventListener("click", resetScrolling);
+floatingResetBtn.addEventListener("click", resetScrolling);
 
 // Detección de audio en canales izquierdo (L) y derecho (R)
 function setupStereoMeter(stream) {
@@ -278,13 +290,11 @@ function drawCropped9x16Frame() {
     let sh = vh;
 
     if (srcRatio > TARGET_RATIO) {
-      // Fuente horizontal (p. ej. 16:9): recorta franja vertical central 9:16
       sw = Math.min(vw, vh * TARGET_RATIO);
       sh = vh;
       sx = (vw - sw) / 2;
       sy = 0;
     } else if (srcRatio < TARGET_RATIO) {
-      // Fuente más alta que 9:16: recorta arriba/abajo al centro
       sw = vw;
       sh = Math.min(vh, vw / TARGET_RATIO);
       sx = 0;
@@ -334,7 +344,6 @@ function stopVerticalLoop() {
   }
 }
 
-// Crea un stream de video estrictamente vertical 720x1280 (9:16) + audio del micrófono
 function createVertical9x16Stream(sourceStream) {
   if (!cropCanvas) {
     cropCanvas = document.createElement("canvas");
@@ -343,7 +352,6 @@ function createVertical9x16Stream(sourceStream) {
     cropCtx = cropCanvas.getContext("2d", { alpha: false });
   }
 
-  // Dibujar un primer cuadro antes de capturar el stream
   isComposingVertical = true;
   drawCropped9x16Frame();
   startVerticalLoop();
@@ -364,7 +372,20 @@ function createVertical9x16Stream(sourceStream) {
   return new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
 }
 
-// Activar cámara + recorte estricto 9:16 vertical + audio L/R + grabación + desplazamiento
+function buildOutputFilename(extension) {
+  const rawTitle = (videoTitleInput.value || "").trim();
+  if (!rawTitle) {
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    return `teleprompter-9x16-${stamp}.${extension}`;
+  }
+  // Limpiar caracteres no válidos para nombres de archivo manteniendo acentos y espacios/guiones legibles
+  const safeTitle = rawTitle
+    .replace(/[\\/:*?"<>|]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${safeTitle || "teleprompter-9x16"}.${extension}`;
+}
+
 async function initCameraAndRecord() {
   try {
     if (!rawCameraStream) {
@@ -416,6 +437,7 @@ async function initCameraAndRecord() {
 
     startBothBtn.disabled = true;
     stopRecordBtn.disabled = false;
+    videoTitleInput.disabled = true;
     prompterText.setAttribute("contenteditable", "false");
 
     startScrolling();
@@ -449,6 +471,7 @@ function handleRecordingStopped(recorderInstance) {
 
   startBothBtn.disabled = false;
   stopRecordBtn.disabled = true;
+  videoTitleInput.disabled = false;
   prompterText.setAttribute("contenteditable", "true");
 
   if (!recordedChunks.length) return;
@@ -459,7 +482,8 @@ function handleRecordingStopped(recorderInstance) {
   const url = URL.createObjectURL(blob);
 
   recordedVideo.src = url;
-  const filename = `teleprompter-9x16-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${extension}`;
+  const filename = buildOutputFilename(extension);
+  resultHeading.textContent = `Última grabación: ${filename}`;
   downloadLink.href = url;
   downloadLink.download = filename;
   resultSection.classList.remove("hidden");
@@ -514,4 +538,4 @@ pipContainer.addEventListener("pointerup", () => {
 
 // Inicializar valores de controles al cargar
 applyPrompterStyles();
-updateScrollButtonLabel();
+updateScrollButtonLabels();
