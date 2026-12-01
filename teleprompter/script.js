@@ -30,9 +30,15 @@ const resultSection = document.getElementById("resultSection");
 const recordedVideo = document.getElementById("recordedVideo");
 const downloadLink = document.getElementById("downloadLink");
 
-let mediaStream = null;
+let rawCameraStream = null;
+let verticalCaptureStream = null;
 let mediaRecorder = null;
 let recordedChunks = [];
+
+// Canvas oculto para componer el cuadro nativo 9:16 vertical (720x1280)
+let cropCanvas = null;
+let cropCtx = null;
+let cropRafId = null;
 
 // Estado real de scroll (acumulador decimal para evitar redondeo sub-pixel)
 let isScrolling = false;
@@ -129,7 +135,6 @@ function stopScrolling() {
   }
 }
 
-// Permite probar/pausar/reanudar el scroll en cualquier momento
 pauseScrollBtn.addEventListener("click", () => {
   if (isScrolling) {
     stopScrolling();
@@ -184,7 +189,6 @@ function setupStereoMeter(stream) {
 
     audioSource.connect(splitter);
     splitter.connect(analyserLeft, 0);
-    // Si la fuente es mono, el canal 1 puede no traer señal; replicamos el canal 0 si solo hay 1 canal
     const channelCount = audioSource.channelCount || 1;
     splitter.connect(analyserRight, channelCount > 1 ? 1 : 0);
 
@@ -234,16 +238,76 @@ function renderStereoMeter() {
   meterRafId = requestAnimationFrame(renderStereoMeter);
 }
 
-// Activar cámara 9:16 + audio L/R + grabación + desplazamiento simultáneamente
+// Fuerza la captura nativa en 720x1280 (9:16 vertical) mediante recorte central ("cover") en canvas
+function createVertical9x16Stream(sourceStream) {
+  const targetWidth = 720;
+  const targetHeight = 1280;
+  const targetRatio = targetWidth / targetHeight; // 0.5625 (9:16)
+
+  if (!cropCanvas) {
+    cropCanvas = document.createElement("canvas");
+    cropCanvas.width = targetWidth;
+    cropCanvas.height = targetHeight;
+    cropCtx = cropCanvas.getContext("2d", { alpha: false });
+  }
+
+  function drawVerticalFrame() {
+    if (!rawCameraStream) return;
+
+    const vw = cameraPreview.videoWidth || 1280;
+    const vh = cameraPreview.videoHeight || 720;
+    const srcRatio = vw / vh;
+
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    if (srcRatio > targetRatio) {
+      // Fuente más ancha que 9:16 -> recortar laterales al centro
+      sw = vh * targetRatio;
+      sx = (vw - sw) / 2;
+    } else if (srcRatio < targetRatio) {
+      // Fuente más alta que 9:16 -> recortar arriba/abajo al centro
+      sh = vw / targetRatio;
+      sy = (vh - sh) / 2;
+    }
+
+    cropCtx.save();
+    if (cameraPreview.classList.contains("mirrored")) {
+      cropCtx.translate(targetWidth, 0);
+      cropCtx.scale(-1, 1);
+    }
+    cropCtx.drawImage(cameraPreview, sx, sy, sw, sh, 0, 0, targetWidth, targetHeight);
+    cropCtx.restore();
+
+    cropRafId = requestAnimationFrame(drawVerticalFrame);
+  }
+
+  if (cropRafId) cancelAnimationFrame(cropRafId);
+  cropRafId = requestAnimationFrame(drawVerticalFrame);
+
+  const canvasStream = cropCanvas.captureStream(30);
+  const combinedTracks = [...canvasStream.getVideoTracks(), ...sourceStream.getAudioTracks()];
+  return new MediaStream(combinedTracks);
+}
+
+function stopVerticalComposer() {
+  if (cropRafId) {
+    cancelAnimationFrame(cropRafId);
+    cropRafId = null;
+  }
+}
+
+// Activar cámara + recorte nativo 9:16 + audio L/R + grabación + desplazamiento
 async function initCameraAndRecord() {
   try {
-    if (!mediaStream) {
-      mediaStream = await navigator.mediaDevices.getUserMedia({
+    if (!rawCameraStream) {
+      rawCameraStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
-          width: { ideal: 720 },
-          height: { ideal: 1280 },
-          aspectRatio: { ideal: 9 / 16 }
+          width: { ideal: 1280 },
+          height: { ideal: 1280 }
         },
         audio: {
           echoCancellation: true,
@@ -251,16 +315,21 @@ async function initCameraAndRecord() {
           autoGainControl: true
         }
       });
-      cameraPreview.srcObject = mediaStream;
+      cameraPreview.srcObject = rawCameraStream;
+      await cameraPreview.play().catch(() => {});
     }
 
-    setupStereoMeter(mediaStream);
+    setupStereoMeter(rawCameraStream);
+
+    verticalCaptureStream = createVertical9x16Stream(rawCameraStream);
 
     recordedChunks = [];
     const mimeType = getSupportedMimeType();
-    mediaRecorder = mimeType
-      ? new MediaRecorder(mediaStream, { mimeType })
-      : new MediaRecorder(mediaStream);
+    const options = mimeType
+      ? { mimeType, videoBitsPerSecond: 3500000 }
+      : { videoBitsPerSecond: 3500000 };
+
+    mediaRecorder = new MediaRecorder(verticalCaptureStream, options);
 
     mediaRecorder.ondataavailable = (event) => {
       if (event.data && event.data.size > 0) {
@@ -271,7 +340,7 @@ async function initCameraAndRecord() {
     mediaRecorder.onstop = handleRecordingStopped;
 
     mediaRecorder.start(250);
-    recIndicator.textContent = "● GRABANDO";
+    recIndicator.textContent = "● GRABANDO 9:16";
     recIndicator.classList.add("recording");
 
     startBothBtn.disabled = true;
@@ -297,6 +366,7 @@ function getSupportedMimeType() {
 
 function handleRecordingStopped() {
   stopScrolling();
+  stopVerticalComposer();
 
   recIndicator.textContent = "● LISTO";
   recIndicator.classList.remove("recording");

@@ -118,7 +118,7 @@ body {
   margin: 0 auto;
 }
 
-/* Recuadro flotante Picture-in-Picture en proporción 9:16 */
+/* Recuadro flotante Picture-in-Picture en proporción 9:16 vertical */
 .pip-container {
   position: fixed;
   right: 20px;
@@ -345,8 +345,10 @@ input[type="range"] {
 }
 
 #recordedVideo {
-  width: 100%;
-  max-height: 420px;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 460px;
   border-radius: 10px;
   background: #000;
 }
