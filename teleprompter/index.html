@@ -45,9 +45,19 @@ Puedes encender la cámara con "Camera ON" para prepararte antes de grabar, o in
 
 Usa el controlador flotante del lado derecho para pausar o reanudar el scroll con tu pulgar.</div>
         </div>
+
+        <!-- Dos botones pequeños en la parte inferior izquierda de la caja de texto -->
+        <div class="prompter-quick-actions" aria-label="Acciones rápidas del guion">
+          <button id="clearTextBtn" type="button" class="tiny-action-btn" title="Limpiar la caja de texto y dejarla en blanco">
+            Limpiar
+          </button>
+          <button id="pasteTextBtn" type="button" class="tiny-action-btn" title="Pegar texto desde el portapapeles">
+            Pegar
+          </button>
+        </div>
       </section>
 
-      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical + botones REC y Camera ON -->
+      <!-- Recuadro flotante Picture-in-Picture 9:16 vertical + botones REC y Camera ON / OFF -->
       <aside id="pipContainer" class="pip-container" aria-label="Vista previa de cámara 9:16">
         <div class="pip-header">
           <span>9:16 Vertical</span>
@@ -59,7 +69,7 @@ Usa el controlador flotante del lado derecho para pausar o reanudar el scroll co
             <span class="rec-dot" aria-hidden="true"></span>
             <span id="pipRecLabel">REC</span>
           </button>
-          <button id="cameraOnBtn" type="button" class="pip-cam-btn" title="Activar cámara sin grabar">
+          <button id="cameraOnBtn" type="button" class="pip-cam-btn" title="Activar o desactivar cámara">
             Camera ON
           </button>
         </div>
@@ -76,12 +86,13 @@ Usa el controlador flotante del lado derecho para pausar o reanudar el scroll co
       </div>
     </main>
 
-    <!-- Visor de detección de audio: canales L y R -->
+    <!-- Visor de detección de audio: canales L y R + fuente de entrada -->
     <section class="audio-meter-panel" aria-label="Medidor de audio estéreo">
       <div class="audio-header">
         <span>Audio (Canales L / R)</span>
-        <span id="audioStatus" class="audio-status">Sin señal</span>
+        <span id="audioStatus" class="audio-status">Fuente: Sin entrada activa</span>
       </div>
+      <div id="audioSourceLabel" class="audio-source-sub">Micrófono / Entrada: No detectada</div>
       <div class="channels-grid">
         <div class="channel-row">
           <span class="channel-label">L</span>
@@ -111,18 +122,18 @@ Usa el controlador flotante del lado derecho para pausar o reanudar el scroll co
 
       <div class="control-row sliders">
         <label class="slider-control">
-          <span>Tamaño de letra: <strong id="fontSizeValue">34px</strong></span>
-          <input id="fontSizeRange" type="range" min="18" max="84" value="34" />
+          <span>Tamaño de letra: <strong id="fontSizeValue">32px</strong></span>
+          <input id="fontSizeRange" type="range" min="18" max="84" value="32" />
         </label>
 
         <label class="slider-control">
-          <span>Velocidad: <strong id="speedValue">3</strong></span>
-          <input id="speedRange" type="range" min="0" max="15" step="0.5" value="3" />
+          <span>Velocidad: <strong id="speedValue">5</strong></span>
+          <input id="speedRange" type="range" min="0" max="15" step="0.5" value="5" />
         </label>
 
         <label class="slider-control">
-          <span>Interlineado: <strong id="lineHeightValue">1.5</strong></span>
-          <input id="lineHeightRange" type="range" min="1.1" max="2.4" step="0.1" value="1.5" />
+          <span>Interlineado: <strong id="lineHeightValue">1.4</strong></span>
+          <input id="lineHeightRange" type="range" min="1.1" max="2.4" step="0.1" value="1.4" />
         </label>
       </div>
     </section>

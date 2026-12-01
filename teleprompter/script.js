@@ -1,5 +1,8 @@
 const prompterViewport = document.getElementById("prompterViewport");
 const prompterText = document.getElementById("prompterText");
+const clearTextBtn = document.getElementById("clearTextBtn");
+const pasteTextBtn = document.getElementById("pasteTextBtn");
+
 const cameraPreview = document.getElementById("cameraPreview");
 const pipContainer = document.getElementById("pipContainer");
 const toggleMirrorBtn = document.getElementById("toggleMirrorBtn");
@@ -30,6 +33,7 @@ const meterRight = document.getElementById("meterRight");
 const dbLeft = document.getElementById("dbLeft");
 const dbRight = document.getElementById("dbRight");
 const audioStatus = document.getElementById("audioStatus");
+const audioSourceLabel = document.getElementById("audioSourceLabel");
 
 const recIndicator = document.getElementById("recIndicator");
 const resultSection = document.getElementById("resultSection");
@@ -69,6 +73,39 @@ let dataLeft = null;
 let dataRight = null;
 let meterRafId = null;
 
+// Acciones rápidas en la caja de texto: Limpiar y Pegar
+clearTextBtn.addEventListener("click", () => {
+  prompterText.textContent = "";
+  resetScrolling();
+  prompterText.focus();
+});
+
+pasteTextBtn.addEventListener("click", async () => {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+      const text = await navigator.clipboard.readText();
+      if (typeof text === "string") {
+        prompterText.textContent = text;
+        resetScrolling();
+        prompterText.focus();
+        return;
+      }
+    }
+    prompterText.focus();
+    const ok = document.execCommand("paste");
+    if (!ok) {
+      alert("Tu navegador bloqueó el acceso directo al portapapeles. Toca dentro del texto y usa Pegar.");
+    }
+  } catch (err) {
+    console.warn("Clipboard readText blocked or unsupported:", err);
+    prompterText.focus();
+    const ok = document.execCommand("paste");
+    if (!ok) {
+      alert("No se pudo leer el portapapeles automáticamente. Toca el guion y pega manualmente.");
+    }
+  }
+});
+
 function applyPrompterStyles() {
   const fontSize = parseFloat(fontSizeRange.value);
   const lineHeight = parseFloat(lineHeightRange.value);
@@ -92,15 +129,20 @@ toggleMirrorBtn.addEventListener("click", () => {
 });
 
 function syncCameraButtonUi() {
-  const active = Boolean(rawCameraStream && rawCameraStream.active);
+  const active = Boolean(rawCameraStream && rawCameraStream.active && rawCameraStream.getVideoTracks().some((t) => t.readyState === "live"));
   cameraOnBtn.classList.toggle("active", active);
-  cameraOnBtn.textContent = active ? "Camera ON ✓" : "Camera ON";
+  cameraOnBtn.textContent = active ? "Camera OFF" : "Camera ON";
+  cameraOnBtn.disabled = Boolean(active && isRecordingActive);
 }
 
 function syncRecordingUi(recording) {
   isRecordingActive = recording;
   pipRecBtn.classList.toggle("recording", recording);
   pipRecLabel.textContent = recording ? "STOP" : "REC";
+
+  const canEditScript = !recording;
+  clearTextBtn.disabled = !canEditScript;
+  pasteTextBtn.disabled = !canEditScript;
 
   if (recording) {
     recIndicator.textContent = "● GRABANDO 9:16";
@@ -117,6 +159,16 @@ function syncRecordingUi(recording) {
     videoTitleInput.disabled = false;
     prompterText.setAttribute("contenteditable", "true");
   }
+  syncCameraButtonUi();
+}
+
+function stopCameraPreview() {
+  if (rawCameraStream) {
+    rawCameraStream.getTracks().forEach((track) => track.stop());
+    rawCameraStream = null;
+  }
+  cameraPreview.srcObject = null;
+  resetAudioMeterDisplay("Sin entrada activa", "Micrófono / Entrada: Cámara / Audio apagados");
   syncCameraButtonUi();
 }
 
@@ -195,26 +247,72 @@ floatingPlayPauseBtn.addEventListener("click", toggleScrolling);
 resetScrollBtn.addEventListener("click", resetScrolling);
 floatingResetBtn.addEventListener("click", resetScrolling);
 
-// Detección de audio en canales izquierdo (L) y derecho (R)
-function setupStereoMeter(stream) {
+function resetAudioMeterDisplay(statusText, sourceText) {
+  if (meterRafId) {
+    cancelAnimationFrame(meterRafId);
+    meterRafId = null;
+  }
+  analyserLeft = null;
+  analyserRight = null;
+  dataLeft = null;
+  dataRight = null;
+
+  meterLeft.style.width = "0%";
+  meterRight.style.width = "0%";
+  dbLeft.textContent = "-∞ dB";
+  dbRight.textContent = "-∞ dB";
+  audioStatus.textContent = statusText;
+  audioStatus.classList.remove("active");
+  audioSourceLabel.textContent = sourceText;
+}
+
+async function resolveAudioInputLabel(audioTrack) {
+  let label = (audioTrack && audioTrack.label) ? audioTrack.label.trim() : "";
+
+  if (!label && navigator.mediaDevices && typeof navigator.mediaDevices.enumerateDevices === "function") {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const audioInputs = devices.filter((d) => d.kind === "audioinput");
+      const settings = audioTrack && typeof audioTrack.getSettings === "function" ? audioTrack.getSettings() : {};
+      const matched =
+        (settings.deviceId && audioInputs.find((d) => d.deviceId === settings.deviceId)) ||
+        audioInputs.find((d) => d.label) ||
+        audioInputs[0];
+      if (matched && matched.label) {
+        label = matched.label.trim();
+      }
+    } catch (_) {
+      // Ignorar si enumerateDevices no está disponible
+    }
+  }
+
+  return label || "Micrófono predeterminado del sistema";
+}
+
+// Detección de audio en canales izquierdo (L) y derecho (R) + nombre de fuente
+async function setupStereoMeter(stream) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) {
     audioStatus.textContent = "Web Audio no soportado";
+    audioSourceLabel.textContent = "Micrófono / Entrada: No soportado por el navegador";
     return;
   }
 
   const audioTracks = stream.getAudioTracks();
   if (!audioTracks.length) {
-    audioStatus.textContent = "Sin micrófono";
+    resetAudioMeterDisplay("Sin micrófono", "Micrófono / Entrada: No se detectó pista de audio");
     return;
   }
+
+  const sourceName = await resolveAudioInputLabel(audioTracks[0]);
+  audioSourceLabel.textContent = `Fuente de audio: ${sourceName}`;
 
   try {
     if (!audioContext) {
       audioContext = new AudioCtx();
     }
     if (audioContext.state === "suspended") {
-      audioContext.resume();
+      await audioContext.resume();
     }
 
     if (audioSource) audioSource.disconnect();
@@ -238,7 +336,7 @@ function setupStereoMeter(stream) {
     const channelCount = audioSource.channelCount || 1;
     splitter.connect(analyserRight, channelCount > 1 ? 1 : 0);
 
-    audioStatus.textContent = channelCount > 1 ? "Estéreo L/R activo" : "Micrófono activo (L/R)";
+    audioStatus.textContent = channelCount > 1 ? "Estéreo L/R activo" : "Entrada activa (L/R)";
     audioStatus.classList.add("active");
 
     if (!meterRafId) {
@@ -327,7 +425,7 @@ async function ensureCameraPreviewOn() {
   const vh = cameraPreview.videoHeight || 720;
   formatBadge.textContent = `Salida 9:16 (${TARGET_WIDTH}×${TARGET_HEIGHT}) · Fuente ${vw}×${vh}`;
 
-  setupStereoMeter(rawCameraStream);
+  await setupStereoMeter(rawCameraStream);
   syncCameraButtonUi();
 }
 
@@ -540,6 +638,19 @@ stopRecordBtn.addEventListener("click", stopCameraRecording);
 pipRecBtn.addEventListener("click", toggleRecording);
 
 cameraOnBtn.addEventListener("click", async () => {
+  if (isRecordingActive) return;
+
+  const isCameraCurrentlyOn = Boolean(
+    rawCameraStream &&
+    rawCameraStream.active &&
+    rawCameraStream.getVideoTracks().some((t) => t.readyState === "live")
+  );
+
+  if (isCameraCurrentlyOn) {
+    stopCameraPreview();
+    return;
+  }
+
   try {
     await ensureCameraPreviewOn();
   } catch (err) {

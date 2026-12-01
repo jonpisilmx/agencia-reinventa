@@ -11,8 +11,8 @@
   --secondary: #272c37;
   --secondary-hover: #343b4a;
   --prompter-bg: rgba(15, 17, 21, 0.85);
-  --prompter-font-size: 34px;
-  --prompter-line-height: 1.5;
+  --prompter-font-size: 32px;
+  --prompter-line-height: 1.4;
 }
 
 * {
@@ -178,6 +178,41 @@ body {
   max-width: none;
 }
 
+/* Dos botones pequeños en la parte inferior izquierda de la caja de texto */
+.prompter-quick-actions {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tiny-action-btn {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 7px;
+  padding: 4px 9px;
+  background: rgba(24, 27, 34, 0.92);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.tiny-action-btn:hover:not(:disabled) {
+  background: var(--secondary-hover);
+  border-color: rgba(148, 163, 184, 0.6);
+}
+
+.tiny-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Recuadro flotante Picture-in-Picture en proporción 9:16 vertical */
 .pip-container {
   position: fixed;
@@ -231,7 +266,7 @@ body {
   transform: scaleX(-1);
 }
 
-/* Botones REC y Camera ON debajo de la miniatura PiP */
+/* Botones REC y Camera ON / OFF debajo de la miniatura PiP */
 .pip-footer {
   padding: 7px 8px;
   background: rgba(13, 16, 22, 0.95);
@@ -281,10 +316,10 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
-.pip-cam-btn:hover {
+.pip-cam-btn:hover:not(:disabled) {
   background: var(--secondary-hover);
 }
 
@@ -292,6 +327,11 @@ body {
   background: rgba(16, 185, 129, 0.18);
   border-color: rgba(52, 211, 153, 0.55);
   color: #6ee7b7;
+}
+
+.pip-cam-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .rec-dot {
@@ -397,6 +437,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   font-size: 0.85rem;
   color: var(--muted);
 }
@@ -408,6 +449,19 @@ body {
 
 .audio-status.active {
   color: #34d399;
+}
+
+.audio-source-sub {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: rgba(13, 16, 22, 0.75);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .channels-grid {
